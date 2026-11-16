@@ -1,60 +1,66 @@
-# Homebrew formula for total-agent-memory.
-#
-# Tap repository: vbcherepanov/homebrew-tap
-# Install: `brew install vbcherepanov/tap/total-memory`
-#
-# Before PyPI publication build from git tip via:
-#   brew install --HEAD vbcherepanov/tap/total-memory
-#
-# Verified locally with `ruby -wc` (syntax) and `brew style` (no offenses).
-
 class TotalMemory < Formula
   include Language::Python::Virtualenv
 
   desc "Persistent memory MCP server for Claude Code, Codex CLI and any MCP client"
   homepage "https://totalmemory.dev"
-  url "https://files.pythonhosted.org/packages/d4/8d/b4a60591668e4f0c91bdacb75b2dcfcca102af01421398d269f7d6f9ebc6/total_agent_memory-14.10.0.tar.gz"
-  version "14.10.0"
-  sha256 "6ac8b9135289e51f113ed88a190fdc78fbe0043d0d0a394e3bb7ed0d73f4d483"
+  # Release process fills these 3 lines from https://pypi.org/pypi/total-agent-memory/15.0.0/json
+  # (urls[] entry with packagetype "sdist"); the sha256 below is a placeholder until then.
+  url "https://files.pythonhosted.org/packages/source/t/total-agent-memory/total_agent_memory-15.0.0.tar.gz"
+  version "15.0.0"
+  sha256 "bb272b4aaaa9c2a0a56611048906b2a0588a2cb8fe3dc1d88ed00f2222c9c9e3"
   license "MIT"
-
-  head "https://github.com/vbcherepanov/total-agent-memory.git", branch: "main"
 
   depends_on "cmake" => :build      # onnxruntime build on some platforms
   depends_on "rust" => :build       # tokenizers / cryptography wheels on ARM
   depends_on "python@3.12"
+  # ingest_codebase OCR (images, scanned PDF pages) runs the tesseract binary;
+  # tesseract-lang provides the default rus and ukr data next to eng.
+  depends_on "tesseract"
+  depends_on "tesseract-lang"
 
-  # Prebuilt Rust wheels (orjson, py-rust-stemmers, watchfiles) carry `@rpath`
-  # dylib IDs with no header room to rewrite them into the keg path. Homebrew
-  # aborts relocation on the first such file and leaves the binaries it had
-  # already patched unsigned, so they are killed on load on Apple silicon.
-  # Python loads extension modules by path, so the `@rpath` IDs can stay.
+  # Wheels vendor dylibs (PyAV, pdfium, ...) whose install names are absolute
+  # placeholders such as /DLC/av/.dylibs/x.dylib. Homebrew relocation rewrites
+  # them to the keg path, which does not fit in the Mach-O header and aborts
+  # with HeaderPadError. install does a generic @rpath normalisation first and
+  # preserve_rpath tells Homebrew to leave those IDs alone.
   preserve_rpath
 
   def install
-    # NOTE: we don't use `virtualenv_create` here because the Homebrew
-    # helper passes `--without-pip` to `python -m venv`, leaving the venv
-    # without a pip binary. We rely on `pip` to resolve all 130+ ML deps
-    # (chromadb, transformers, FlagEmbedding, peft, …) directly from PyPI
-    # — declaring them as `resource` blocks would be impractical.
     python = formula_opt_bin("python@3.12")/"python3.12"
-    system python, "-m", "venv", libexec # ← stock venv WITH pip
+    system python, "-m", "venv", libexec
     system libexec/"bin/pip", "install", "--quiet", "--upgrade", "pip"
-    system libexec/"bin/pip", "install", "--quiet", "total-agent-memory==#{version}"
+    # No `postgres` extra: psycopg_binary vendors dylibs (libk5crypto) that make
+    # Homebrew relocation fail with HeaderPadError, and only the PostgreSQL team
+    # backend of `tam-team` needs it. Personal install and SQLite team backend do not.
+    system libexec/"bin/pip", "install", "--quiet", "#{buildpath}[media,ocr]"
+
+    normalize_vendored_dylib_ids
 
     bin.install_symlink libexec/"bin/total-agent-memory"
     bin.install_symlink libexec/"bin/lookup-memory"
     bin.install_symlink libexec/"bin/ctm-lookup"
     bin.install_symlink libexec/"bin/total-agent-memory" => "tam"
     bin.install_symlink libexec/"bin/lookup-memory" => "tam-lookup"
-    # 14.0.0: team server and the remote MCP bridge.
     bin.install_symlink libexec/"bin/tam-team"
     bin.install_symlink libexec/"bin/tam-remote"
-    # 14.6.0: Agent Memory Leaderboard adapter.
     bin.install_symlink libexec/"bin/tam-aml"
-    # Backward-compat: legacy entry-point name from v11.x for users with
-    # `claude-total-memory` baked into scripts / PATH expectations.
+    bin.install_symlink libexec/"bin/tam-prepare-vector-index"
     bin.install_symlink libexec/"bin/total-agent-memory" => "claude-total-memory"
+  end
+
+  # Rewrite every non-@ install name in the venv's Mach-O libraries to
+  # @rpath/<basename> (always shorter, so it fits) and re-sign ad hoc, because
+  # install_name_tool invalidates the signature and arm64 kills unsigned code.
+  def normalize_vendored_dylib_ids
+    Dir.glob(libexec/"**/*.{dylib,so}", File::FNM_DOTMATCH).each do |file|
+      next if File.symlink?(file) || file.include?(".dSYM/")
+
+      id = Utils.safe_popen_read("otool", "-D", file).lines[1]&.strip
+      next if id.nil? || id.empty? || id.start_with?("@")
+
+      system "install_name_tool", "-id", "@rpath/#{File.basename(file)}", file
+      system "codesign", "--force", "--sign", "-", file
+    end
   end
 
   service do
@@ -76,6 +82,9 @@ class TotalMemory < Formula
         npx -y total-agent-memory connect cursor
         npx -y total-agent-memory connect codex
 
+      PostgreSQL team backend (tam-team --backend postgres) is not bundled;
+      install it with: #{opt_libexec}/bin/pip install "total-agent-memory[postgres]"
+
       Run as a background service:
         brew services start vbcherepanov/tap/total-memory
 
@@ -84,7 +93,6 @@ class TotalMemory < Formula
   end
 
   test do
-    # The entry points speak MCP over stdio; answer an initialize request from a scratch store.
     ENV["TAM_MEMORY_DIR"] = (testpath/"tam").to_s
     ENV["MEMORY_MODE"] = "fast"
     request = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",' \
