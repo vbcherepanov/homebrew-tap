@@ -3,11 +3,11 @@ class TotalMemory < Formula
 
   desc "Persistent memory MCP server for Claude Code, Codex CLI and any MCP client"
   homepage "https://totalmemory.dev"
-  # Release process fills these 3 lines from https://pypi.org/pypi/total-agent-memory/15.0.0/json
+  # Release process fills these 3 lines from https://pypi.org/pypi/total-agent-memory/15.0.1/json
   # (urls[] entry with packagetype "sdist"); the sha256 below is a placeholder until then.
-  url "https://files.pythonhosted.org/packages/source/t/total-agent-memory/total_agent_memory-15.0.0.tar.gz"
-  version "15.0.0"
-  sha256 "bb272b4aaaa9c2a0a56611048906b2a0588a2cb8fe3dc1d88ed00f2222c9c9e3"
+  url "https://files.pythonhosted.org/packages/source/t/total-agent-memory/total_agent_memory-15.0.1.tar.gz"
+  version "15.0.1"
+  sha256 "85582f0fd3c4cfb9c34c577929edd014892e6d072303105a2d552bf0b4d28a1e"
   license "MIT"
 
   depends_on "cmake" => :build      # onnxruntime build on some platforms
