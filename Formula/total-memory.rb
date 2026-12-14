@@ -34,7 +34,8 @@ class TotalMemory < Formula
     # backend of `tam-team` needs it. Personal install and SQLite team backend do not.
     system libexec/"bin/pip", "install", "--quiet", "#{buildpath}[media,ocr]"
 
-    normalize_vendored_dylib_ids
+    # Mach-O only: Linux wheels are ELF and otool/install_name_tool/codesign do not exist there.
+    normalize_vendored_dylib_ids if OS.mac?
 
     bin.install_symlink libexec/"bin/total-agent-memory"
     bin.install_symlink libexec/"bin/lookup-memory"
