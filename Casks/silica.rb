@@ -1,6 +1,6 @@
 cask "silica" do
-  version "0.2.1"
-  sha256 "b7541864ab378ad15a78dcc5f42b9e4494ffeac91427d9ee5d2fa74be66e3374"
+  version "0.2.2"
+  sha256 "661a6fec016f6af1ce1d2cf1830ee2f130d2f7ec72afb421735b03ae3e808339"
 
   url "https://github.com/vbcherepanov/silica/releases/download/v#{version}/Silica-#{version}.dmg"
   name "silica"
@@ -17,6 +17,7 @@ cask "silica" do
   depends_on macos: :sonoma
 
   app "Silica.app"
+  binary "#{appdir}/Silica.app/Contents/Resources/silica"
 
   zap trash: [
     "~/Library/Application Support/silica",
