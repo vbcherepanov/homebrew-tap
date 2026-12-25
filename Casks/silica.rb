@@ -1,6 +1,6 @@
 cask "silica" do
-  version "0.2.2"
-  sha256 "661a6fec016f6af1ce1d2cf1830ee2f130d2f7ec72afb421735b03ae3e808339"
+  version "0.2.3"
+  sha256 "c86ac0d478345962cb5dabb07e176ef51ca422e1319741315661aeb9b55074f4"
 
   url "https://github.com/vbcherepanov/silica/releases/download/v#{version}/Silica-#{version}.dmg"
   name "silica"
